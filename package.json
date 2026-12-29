@@ -61,10 +61,11 @@
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "demo": "vite demo",
-    "demo:build": "vite build demo",
-    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm demo:build",
-    "prepublishOnly": "pnpm check"
+    "check": "pnpm typecheck && pnpm test && pnpm build && pnpm site:build",
+    "prepublishOnly": "pnpm check",
+    "site": "vite site",
+    "site:build": "vite build site",
+    "e2e": "playwright test"
   },
   "peerDependencies": {
     "@angular/core": ">=17",
@@ -89,6 +90,9 @@
   "devDependencies": {
     "@angular/compiler": "^22.3.4",
     "@angular/core": "^22.3.4",
+    "@axe-core/playwright": "^4.14.1",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
+    "@playwright/test": "^1.66.1",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
@@ -113,5 +117,6 @@
   },
   "homepage": "https://berbicanes.github.io/row-mend/",
   "bugs": "https://github.com/berbicanes/row-mend/issues",
-  "author": "Anes Berbic"
+  "author": "Anes Berbic",
+  "packageManager": "pnpm@11.17.0"
 }

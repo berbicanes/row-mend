@@ -23,6 +23,15 @@ const fields = {
 } as const
 const initial = sampleFile()
 
+const MENDS = [
+  ['Emial', 'email', 'Column names match despite typos, accents and casing. You can add aliases in any language.'],
+  ['Ðorðe Kovaèeviæ', 'Đorđe Kovačević', 'Old Windows encodings from Excel are recognised, along with UTF-8 and UTF-16.'],
+  ['1.250,50', '1250.5', 'The rest of the column shows which mark is the decimal.'],
+  ['25.12.1990', "'1990-12-25'", 'Dates stay plain text, so no time zone can move them by a day.'],
+  ['YES', 'true', 'Yes, no, 1, 0 and x become real booleans.'],
+  ['03/04/2025', 'asks first', 'Nothing in the column settles it, so nobody’s data gets guessed.'],
+] as const
+
 const define = `const config = {
   fields: {
     fullName: { label: 'Full name', required: true },
@@ -106,10 +115,13 @@ function App() {
         <div className="hero band">
           <div className="pitch">
             <h1>Is 03/04/2025 in March or April?</h1>
-            <p>
-              Many CSV importers pick one and carry on. Rowmend checks what the file proves, and asks when it can’t tell.
-              It’s a TypeScript library for the import screen in your app.
-            </p>
+            <div>
+              <p>
+                Many CSV importers pick one and carry on. Rowmend checks what the file proves, and asks when it can’t tell.
+                It’s a TypeScript library for the import screen in your app.
+              </p>
+              <Copy text={INSTALL} />
+            </div>
           </div>
           <div className="panel">
             <ImportWizard
@@ -144,47 +156,56 @@ function App() {
         </div>
 
         <section className="band reads">
-          <h2>What it sorts out by itself</h2>
-          <dl>
-            {[
-              ['Title rows', 'Finds the header even when the export starts with a report name and blank lines.'],
-              ['Renamed columns', '“E-Mail Address”, “email” and a typo like “Emial” can all land in the same field.'],
-              ['Old encodings', 'Reads UTF-8, UTF-16 and the Windows code pages Excel still writes, so Hodžić stays Hodžić.'],
-              ['Local formats', '1.250,50 becomes 1250.5 when the column shows it uses decimal commas.'],
-              ['Excel dates', 'Come out as plain 2025-04-03 text, so no time zone can move them by a day.'],
-              ['Repeats', 'Points to the row a duplicate came from, and rechecks after every edit.'],
-            ].map(([term, text]) => (
-              <div key={term}><dt>{term}</dt><dd>{text}</dd></div>
-            ))}
-          </dl>
+          <h2>Messy in, typed out</h2>
+          <div className="mends">
+            <p className="ends" aria-hidden="true"><span>In the file</span><span>In your app</span></p>
+            <ul>
+              {MENDS.map(([from, to, why]) => (
+                <li key={from} data-ask={to === 'asks first' || undefined}>
+                  <code>{from}</code>
+                  <span className="stitch"><span className="iw-hidden">becomes</span></span>
+                  <code>{to}</code>
+                  <p>{why}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
         </section>
 
         <section className="band code" id="code">
           <h2>You describe the fields. Your design stays yours.</h2>
           <p>Rowmend holds the state and the logic, and renders nothing. Validation works with Zod, Valibot, ArkType or any other Standard Schema library.</p>
           <div className="pair">
-            <pre tabIndex={0} aria-label="Field definitions">{define}</pre>
+            <pre tabIndex={0} aria-label="Field definitions"><Code text={define} /></pre>
             <div>
               <div className="tabs" role="group" aria-label="Framework">
                 {Object.keys(usage).map((name) => (
                   <button key={name} type="button" aria-pressed={name === framework} onClick={() => setFramework(name)}>{name}</button>
                 ))}
               </div>
-              <pre tabIndex={0} aria-label={`${framework} example`}>{usage[framework]}</pre>
+              <pre tabIndex={0} aria-label={`${framework} example`}><Code text={usage[framework]!} /></pre>
             </div>
           </div>
         </section>
 
         <section className="band start">
           <h2>Add it to your app</h2>
-          <Copy text={INSTALL} />
-          <p>
-            Want the screen from this page? <a href={`${REPO}/tree/main/examples/react`}>Copy the React component</a> and
-            restyle it. It works with a keyboard and a screen reader.
-          </p>
-          <p>
-            Rowmend has no runtime dependencies and makes no network requests. It’s free under the MIT license. It doesn’t
-            read legacy .xls or password-protected files.
+          <div className="ways">
+            <div>
+              <h3>Use the library</h3>
+              <p>Draw the screen with your own components.</p>
+              <Copy text={INSTALL} />
+              <a href={`${REPO}#quick-start`}>Read the quick start</a>
+            </div>
+            <div>
+              <h3>Copy this screen</h3>
+              <p>The importer at the top of this page is one React file and one stylesheet. It works with a keyboard, too.</p>
+              <a href={`${REPO}/tree/main/examples/react`}>Get the React component</a>
+            </div>
+          </div>
+          <p className="facts">
+            Free under the MIT license, with no runtime dependencies and no network requests. It doesn’t read legacy .xls or
+            password-protected files.
           </p>
         </section>
       </main>
@@ -193,6 +214,18 @@ function App() {
         <a href={`${REPO}/issues`}>Report a file it gets wrong</a>
       </footer>
     </>
+  )
+}
+
+/** Colours strings, comments and keywords. Enough for these short examples. */
+function Code({ text }: { text: string }) {
+  const parts = text.split(/(\/\/.*|'[^'\n]*'|"[^"\n]*"|\b(?:import|from|const|return|export|class|await|script|template|true)\b)/)
+  return (
+    <code>
+      {parts.map((part, i) =>
+        i % 2 ? <span key={i} className={part.startsWith('//') ? 'c' : /^['"]/.test(part) ? 's' : 'k'}>{part}</span> : part,
+      )}
+    </code>
   )
 }
 

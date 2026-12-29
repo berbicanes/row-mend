@@ -6,7 +6,7 @@ description: Add CSV or Excel import to a web app with the rowmend library. Use 
 # Adding an import with rowmend
 
 1. Check whether `rowmend` is installed. If not:
-   `npm install https://github.com/berbicanes/row-mend/releases/latest/download/rowmend.tgz`
+   `npm install rowmend`
 2. Find the type or table the rows are saved to, and define one field per column people can import. Reuse the project's Zod, Valibot or ArkType schemas in `schema`.
 3. Pick the entry point: `rowmend/react`, `/vue`, `/solid` (`useImporter`), `/svelte` (`importerStore`), `/angular` (`injectImporter`) or `rowmend` (`createImporter`).
 4. For React with no design to follow, copy `examples/react/ImportWizard.tsx` and `.css` from the repository. Otherwise build the screens from the app's own components.

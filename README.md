@@ -15,7 +15,7 @@ CSV and Excel import for TypeScript apps that asks before it guesses.
 ## Install
 
 ```sh
-npm install https://github.com/berbicanes/row-mend/releases/latest/download/rowmend.tgz
+npm install rowmend
 ```
 
 ESM only. Needs a current browser, or Node 20.12 and up.

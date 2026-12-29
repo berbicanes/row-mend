@@ -8,7 +8,7 @@ import { largeFile, sampleFile } from './sample'
 import './site.css'
 
 const REPO = 'https://github.com/berbicanes/row-mend'
-const INSTALL = `npm install ${REPO}/releases/latest/download/rowmend.tgz`
+const INSTALL = 'npm install rowmend'
 
 const fields = {
   fullName: { label: 'Full name', aliases: ['customer name', 'name'], required: true },

@@ -25,6 +25,10 @@ const MESSAGES: Messages = {
   tooLarge: (max) => `The file is larger than ${Math.round(max / 1024 / 1024)} MB.`,
   tooManyRows: (max) => `The file has more than ${max} rows.`,
   unclosedQuote: () => 'A quote is never closed, so some rows may be joined together. Check the end of the file.',
+  extraCells: (count, row) =>
+    `${count === 1 ? '1 row has' : `${count} rows have`} more cells than the header, starting at row ${row}. Check that the columns are split correctly.`,
+  legacyExcel: () => 'This is an old .xls file or is password-protected. Save it as an unprotected .xlsx and try again.',
+  notReadable: () => 'This does not look like a CSV or Excel file.',
 }
 
 export type Importer<F extends Fields> = ReturnType<typeof createImporter<F>>
@@ -49,6 +53,8 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
   let state = initial
   let table: Table = { rows: [], numbers: [] }
   let bytes: Uint8Array | null = null
+  let content = ''
+  let fileWarnings: string[] = []
   let workbook: Workbook | null = null
   let history: (readonly Row[])[] = []
   let chosen: Partial<Record<K, Format>> = {}
@@ -75,19 +81,21 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
     bytes = null
     set({ ...initial, step: 'parsing' })
     try {
-      const content = await read()
+      const data = await read()
       if (id !== run) return
-      if (typeof content === 'string') openText(name, content.replace(/^\uFEFF/, ''))
-      else if (content[0] === 0x50 && content[1] === 0x4b) {
+      if (typeof data === 'string') openText(name, data.replace(/^\uFEFF/, ''))
+      else if (data[0] === 0xd0 && data[1] === 0xcf && data[2] === 0x11 && data[3] === 0xe0) throw new Error(messages.legacyExcel())
+      else if (data[0] === 0x50 && data[1] === 0x4b) {
         const { openXlsx } = await import('./xlsx.js')
-        const opened = await openXlsx(content)
+        const opened = await openXlsx(data)
         if (id !== run) return
         workbook = opened
         if (!opened.sheets.length) throw new Error(messages.empty())
         await openSheet(name, opened.sheets[0]!, id)
       } else {
-        bytes = content
-        const { text, encoding } = decode(content)
+        const { text, encoding } = decode(data)
+        if (text.slice(0, 5000).includes('\0')) throw new Error(messages.notReadable())
+        bytes = data
         openText(name, text, encoding)
       }
     } catch (error) {
@@ -95,12 +103,12 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
     }
   }
 
-  function openText(name: string, text: string, encoding?: string) {
-    let delimiter: string | undefined
+  function openText(name: string, text: string, encoding?: string, delimiter?: string) {
+    content = text
     // Excel's own hint line.
     const hint = /^sep=(.)\r?\n/i.exec(text)
     if (hint) {
-      delimiter = hint[1]!
+      delimiter ??= hint[1]!
       text = text.slice(hint[0].length)
     }
     delimiter ??= detectDelimiter(text)
@@ -137,7 +145,8 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
         headerRow = i
       }
     })
-    set({ step: 'mapping', source, warnings, error: null, head: table.rows.slice(0, 10), rows: [], ...useHeader(headerRow) })
+    fileWarnings = warnings
+    set({ step: 'mapping', source, error: null, head: table.rows.slice(0, 10), rows: [], ...useHeader(headerRow) })
   }
 
   function useHeader(headerRow: number): Partial<State> {
@@ -151,7 +160,13 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
       samples: sampleRows.map((r) => r[index]?.trim() ?? '').filter(Boolean).slice(0, 3),
     }))
     const mapping = matchColumns(config.fields, columns.map((c) => c.name)).mapping as State['mapping']
-    return { headerRow, columns, ...mapped(mapping, headerRow) }
+    // Trailing empty cells are common and harmless. Extra cells with content are not.
+    const named = header.reduce((last, cell, i) => (cell.trim() ? i + 1 : last), 0)
+    const extra = body.map((r, i) => (r.slice(named).some((c) => c.trim()) ? i : -1)).filter((i) => i >= 0)
+    const warnings = extra.length
+      ? [...fileWarnings, messages.extraCells(extra.length, table.numbers[headerRow + 1 + extra[0]!]!)]
+      : fileWarnings
+    return { headerRow, columns, warnings, ...mapped(mapping, headerRow) }
   }
 
   function mapped(mapping: State['mapping'], headerRow = state.headerRow): Pick<State, 'mapping' | 'missing' | 'formats'> {
@@ -326,7 +341,9 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
     },
 
     /** Reads a .csv, .tsv, .txt or .xlsx file. */
-    loadFile(file: Blob & { name?: string }) {
+    async loadFile(file: (Blob & { name?: string }) | null | undefined) {
+      // Closing the file picker without choosing gives no file.
+      if (!file) return
       return load(file.name ?? 'file', async () => {
         if (file.size > maxBytes) throw new Error(messages.tooLarge(maxBytes))
         return new Uint8Array(await file.arrayBuffer())
@@ -352,6 +369,13 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
       if (!bytes || !state.source) return
       chosen = {}
       openText(state.source.name, decode(bytes, encoding).text, encoding)
+    },
+    /** Re-reads a CSV with another delimiter. An empty string means one column. */
+    setDelimiter(delimiter: string) {
+      expect('mapping')
+      if (state.source?.kind !== 'csv') return
+      chosen = {}
+      openText(state.source.name, content, state.source.encoding, delimiter)
     },
     async selectSheet(sheet: string) {
       expect('mapping')
@@ -383,10 +407,18 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
       set(mapped(state.mapping))
     },
 
-    /** Checks every row and moves to review. Yields often, so the page stays responsive. */
-    async validate() {
+    /**
+     * Checks every row and moves to review. Yields often, so the page stays responsive.
+     * Refuses to run while a date or number column can be read two ways, unless allowAmbiguous is set.
+     */
+    async validate(options: { allowAmbiguous?: boolean } = {}) {
       expect('mapping')
       if (state.missing.length) throw new Error(`rowmend: map these fields first: ${state.missing.join(', ')}`)
+      if (keys.every((k) => state.mapping[k] === null)) throw new Error('rowmend: map at least one column first')
+      const unsettled = keys.filter((k) => state.formats[k]?.ambiguous)
+      if (unsettled.length && !options.allowAmbiguous) {
+        throw new Error(`rowmend: settle these with setFormat first: ${unsettled.join(', ')}`)
+      }
       const id = ++run
       const { mapping, formats, headerRow } = state
       history = []
@@ -496,6 +528,7 @@ export function createImporter<const F extends Fields>(config: ImporterConfig<F>
       chosen = {}
       table = { rows: [], numbers: [] }
       bytes = null
+      content = ''
       workbook = null
       set(initial)
     },

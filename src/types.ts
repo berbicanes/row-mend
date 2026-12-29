@@ -47,8 +47,8 @@ type Simplify<T> = { [K in keyof T]: T[K] } & {}
 
 /** The typed row produced by a set of fields. */
 export type RowOf<F extends Fields> = Simplify<
-  { [K in keyof F as F[K] extends { required: true } ? K : never]: CellValue<F[K]> } & {
-    [K in keyof F as F[K] extends { required: true } ? never : K]?: CellValue<F[K]>
+  { -readonly [K in keyof F as F[K] extends { required: true } ? K : never]: CellValue<F[K]> } & {
+    -readonly [K in keyof F as F[K] extends { required: true } ? never : K]?: CellValue<F[K]>
   }
 >
 
@@ -116,6 +116,10 @@ export interface Messages {
   tooLarge: (maxBytes: number) => string
   tooManyRows: (maxRows: number) => string
   unclosedQuote: () => string
+  /** Some rows have more cells than the header, so data may have shifted. */
+  extraCells: (count: number, firstRow: number) => string
+  legacyExcel: () => string
+  notReadable: () => string
 }
 
 export interface CompleteMeta { source: SourceInfo; skipped: number }

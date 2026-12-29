@@ -46,6 +46,7 @@ test('header similarity', () => {
   expect(similarity('Datum rođenja', 'datum_rodenja')).toBe(1)
   expect(similarity('e-mail', 'Email')).toBeGreaterThan(0.9)
   expect(similarity('quantity', 'Quantiy')).toBeGreaterThan(0.7)
+  expect(similarity('Emial', 'email')).toBeGreaterThan(0.7)
   expect(similarity('Full name', 'Company name')).toBeLessThan(0.7)
   expect(similarity('date', 'rate')).toBe(0)
 })

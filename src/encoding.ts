@@ -5,6 +5,12 @@ export function decode(bytes: Uint8Array, encoding = detectEncoding(bytes)) {
 export function detectEncoding(bytes: Uint8Array): string {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return 'utf-16le'
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return 'utf-16be'
+  // UTF-16 without a mark: every other byte of plain text is zero.
+  const start = bytes.subarray(0, 1000)
+  const zeros = [0, 0]
+  start.forEach((b, i) => b === 0 && zeros[i % 2]!++)
+  if (zeros[1]! > start.length * 0.3 && zeros[0]! === 0) return 'utf-16le'
+  if (zeros[0]! > start.length * 0.3 && zeros[1]! === 0) return 'utf-16be'
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(bytes)
     return 'utf-8'

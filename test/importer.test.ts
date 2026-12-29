@@ -14,7 +14,7 @@ const people = {
 const fixture = (name: string) => new File([readFileSync(new URL(`fixtures/${name}`, import.meta.url))], name)
 
 test('messy file to typed rows', async () => {
-  const onComplete = vi.fn((_rows: unknown[], _meta: unknown) => {})
+  const onComplete = vi.fn()
   const importer = createImporter({ fields: people, onComplete })
   await importer.loadText(
     'Customer export 2025;;;;\n\nIme i prezime;E-mail;Datum rođenja;Plata;Plan\n' +
@@ -52,6 +52,7 @@ test('ambiguous columns are flagged until settled, and settling changes the valu
   const importer = createImporter({ fields: { day: { type: 'date' }, price: { type: 'number' } } })
   await importer.loadText('day,price\n03/04/2025,1.234\n')
   expect(importer.getState().formats).toMatchObject({ day: { ambiguous: true }, price: { ambiguous: true } })
+  await expect(importer.validate()).rejects.toThrow('day, price')
   importer.setFormat('day', { order: 'mdy' })
   importer.setFormat('price', { decimal: ',' })
   expect(importer.getState().formats).toMatchObject({ day: { ambiguous: false }, price: { ambiguous: false } })
@@ -128,6 +129,8 @@ test('a failing onComplete returns to review and can be retried', async () => {
 
 test('bad input is reported, not thrown', async () => {
   const importer = createImporter({ fields: { a: {} }, maxRows: 2, maxBytes: 100 })
+  await importer.loadFile(undefined)
+  expect(importer.getState().step).toBe('idle')
   await importer.loadText('')
   expect(importer.getState()).toMatchObject({ step: 'idle', error: 'The file has no data rows.' })
   await importer.loadText('a\n1\n2\n3')
@@ -194,3 +197,29 @@ test('100,000 rows', async () => {
   expect(importer.getState().counts).toEqual({ total: 100_000, valid: 100_000, invalid: 0 })
   expect(updates).toBeGreaterThan(5)
 }, 30_000)
+
+test('cells beyond the header are never dropped quietly', async () => {
+  const importer = createImporter({ fields: { n: { type: 'number' } } })
+  await importer.loadText('n\n1,5\n20')
+  expect(importer.getState().warnings[0]).toMatch('1 row has more cells than the header, starting at row 2')
+  importer.setDelimiter('')
+  expect(importer.getState().warnings).toEqual([])
+  await importer.validate()
+  expect(await importer.submit()).toEqual([{ n: 1.5 }, { n: 20 }])
+})
+
+test('files that are not spreadsheets say so', async () => {
+  const importer = createImporter({ fields: { a: {} } })
+  await importer.loadFile(new File([new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])], 'old.xls'))
+  expect(importer.getState().error).toMatch('.xls')
+  await importer.loadFile(new File([new Uint8Array(500).map((_, i) => i * 7)], 'x.pdf'))
+  expect(importer.getState()).toMatchObject({ step: 'idle', error: 'This does not look like a CSV or Excel file.' })
+  await importer.loadFile(new File([new Uint8Array(new Uint16Array([...'a\nČ'].map((c) => c.charCodeAt(0))).buffer)], 'x.csv'))
+  expect(importer.getState().columns[0]).toMatchObject({ name: 'a', samples: ['Č'] })
+})
+
+test('refuses to import when nothing is mapped', async () => {
+  const importer = createImporter({ fields: { a: {} } })
+  await importer.loadText('zzz\n1')
+  await expect(importer.validate()).rejects.toThrow('at least one column')
+})

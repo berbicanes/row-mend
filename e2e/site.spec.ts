@@ -7,7 +7,7 @@ test.beforeEach(async ({ page }) => {
   errors.length = 0
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-  await page.goto('/')
+  await page.goto('./')
 })
 test.afterEach(() => expect(errors).toEqual([]))
 

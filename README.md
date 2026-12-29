@@ -1,10 +1,36 @@
+<p align="center">
+  <a href="https://berbicanes.github.io/row-mend/">
+    <img src="https://raw.githubusercontent.com/berbicanes/row-mend/main/site/public/card.png" alt="Rowmend: CSV and Excel import that asks before it guesses" width="840">
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/rowmend"><img src="https://img.shields.io/npm/v/rowmend?color=15171c&label=npm" alt="npm version"></a>
+  <a href="https://github.com/berbicanes/row-mend/actions/workflows/ci.yml"><img src="https://github.com/berbicanes/row-mend/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/npm/l/rowmend?color=15171c" alt="MIT license"></a>
+</p>
+
+<p align="center">
+  <a href="https://berbicanes.github.io/row-mend/"><b>Live demo</b></a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#frameworks">Frameworks</a> ·
+  <a href="examples/react">React screen</a>
+</p>
+
 # Rowmend
 
-CSV and Excel import for TypeScript apps that asks before it guesses.
-
-**[Try the live demo](https://berbicanes.github.io/row-mend/)** with the messy sample or a file of your own. Files stay in your browser.
-
 `03/04/2025` can be 3 April or March 4. `1.234` can be a thousand or a bit more than one. Rowmend looks at the whole column for proof. If there isn't any, it tells you, and won't continue until someone settles it.
+
+| In the file | In your app | |
+|---|---|---|
+| `Emial` | `email` | Finds the column despite the typo |
+| `1.250,50` | `1250.5` | The column shows which mark is the decimal |
+| `25.12.1990` | `'1990-12-25'` | No time zone can shift the day |
+| `03/04/2025` | **asks first** | Nothing in the column settles it |
+
+<img src="https://raw.githubusercontent.com/berbicanes/row-mend/main/docs/images/columns.png" alt="The column matching screen asking whether 03/04/2025 means 3 April or 4 March" width="840">
+
+## Why Rowmend
 
 - **Headless.** You get state and actions, and draw the screen yourself. There's a [ready React screen](examples/react) to copy if you'd rather not start from zero.
 - **Works anywhere.** Plain TypeScript core with adapters for React, Vue, Svelte, Solid and Angular. It runs in Node too.
@@ -81,6 +107,8 @@ The React hook also gives you `getInputProps()`, `getDropzoneProps()` and `isDra
 Dates come out as `YYYY-MM-DD` text, never a `Date`, so a time zone can't shift the day. A time of day in the cell is dropped. Whole numbers too long for JavaScript to hold exactly are reported as errors, so use a string field for long ids.
 
 ## Steps
+
+<img src="https://raw.githubusercontent.com/berbicanes/row-mend/main/docs/images/review.png" alt="The review screen with invalid cells marked and editable" width="840">
 
 `state.step` moves through `idle`, `parsing`, `mapping`, `validating`, `review`, `submitting` and `done`.
 
